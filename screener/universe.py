@@ -5,6 +5,7 @@ import datetime as dt
 import io
 import logging
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -83,7 +84,16 @@ def fetch_market_caps(min_cap: float) -> pd.DataFrame:
     q = Q("and", [Q("eq", ["region", "us"]), Q("gt", ["intradaymarketcap", min_cap])])
     rows, offset, total = [], 0, None
     while total is None or offset < total:
-        r = yf.screen(q, size=250, offset=offset, sortField="intradaymarketcap", sortAsc=False)
+        for attempt in range(1, 6):
+            try:
+                r = yf.screen(q, size=250, offset=offset, sortField="intradaymarketcap", sortAsc=False)
+                break
+            except Exception as e:  # noqa: BLE001
+                if attempt == 5:
+                    raise
+                log.warning("時価総額リストの取得失敗（offset %d, %d/5）: %s", offset, attempt, e)
+                time.sleep(10 * attempt)
+        time.sleep(1)
         quotes = r.get("quotes", [])
         total = r.get("total", 0)
         if not quotes:
