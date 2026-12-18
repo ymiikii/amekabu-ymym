@@ -1,0 +1,5 @@
+public/
+__pycache__/
+*.pyc
+.venv/
+.built

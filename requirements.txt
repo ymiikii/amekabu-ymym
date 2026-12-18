@@ -1,0 +1,5 @@
+yfinance>=0.2.50
+pandas>=2.0
+PyYAML>=6.0
+holidays>=0.40
+requests>=2.31
