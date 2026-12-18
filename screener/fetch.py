@@ -29,6 +29,8 @@ def repair_split_glitches(df: pd.DataFrame, max_len: int = 5) -> tuple[pd.DataFr
     戻らない（本当の分割未反映・急変）場合は補正しない。
     """
     df = df.copy()
+    if "Volume" in df.columns:
+        df["Volume"] = df["Volume"].astype(float)
     close = df["Close"].to_numpy(dtype=float, copy=True)
     fixed = 0
     i = 1
@@ -59,6 +61,26 @@ def repair_split_glitches(df: pd.DataFrame, max_len: int = 5) -> tuple[pd.DataFr
     return df, fixed
 
 
+def fill_missing_last_close(df: pd.DataFrame, ticker: str) -> pd.DataFrame:
+    """最新日の足に始値・出来高はあるのに終値だけ欠けていることがある（Yahoo の日足の不具合）。
+    その場合は現在値（quote）で終値を補う。"""
+    if df.empty or not pd.isna(df["Close"].iloc[-1]) or pd.isna(df["Open"].iloc[-1]):
+        return df
+    try:
+        price = float(yf.Ticker(ticker).fast_info["lastPrice"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("%s: 最新の終値を補えませんでした: %s", ticker, e)
+        return df
+    if not price > 0:
+        return df
+    df = df.copy()
+    i = df.index[-1]
+    df.loc[i, "Close"] = price
+    df.loc[i, "High"] = max(float(df.loc[i, "High"]), price)
+    df.loc[i, "Low"] = min(float(df.loc[i, "Low"]), price)
+    return df
+
+
 def fetch_prices(codes: list[str], period: str = "2y", batch_size: int = 200,
                  retries: int = 3) -> dict[str, pd.DataFrame]:
     """コード -> OHLCV DataFrame の dict を返す。取得できなかった銘柄は含まない。"""
@@ -85,7 +107,9 @@ def fetch_prices(codes: list[str], period: str = "2y", batch_size: int = 200,
                 df = data[t] if isinstance(data.columns, pd.MultiIndex) else data
             except KeyError:
                 continue
-            df = df[[c for c in COLUMNS if c in df.columns]].dropna(subset=["Close"])
+            df = df[[c for c in COLUMNS if c in df.columns]]
+            df = fill_missing_last_close(df, t)
+            df = df.dropna(subset=["Close"])
             if len(df) > 0:
                 df.index = pd.to_datetime(df.index).tz_localize(None)
                 df, n = repair_split_glitches(df)
