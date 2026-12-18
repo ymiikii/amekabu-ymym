@@ -38,12 +38,13 @@ def repair_split_glitches(df: pd.DataFrame, max_len: int = 5) -> tuple[pd.DataFr
             i += 1
             continue
         k = round(1 / r) if r < 1 else 1 / round(r)   # 整数比に丸めた補正倍率
-        if k == 0 or k == 1:
+        # 整数比にほぼ一致する跳ねだけを対象（値動きの激しい銘柄の急騰・急落を誤補正しない）
+        if k == 0 or k == 1 or abs(r * k - 1) > 0.02:
             i += 1
             continue
         for j in range(i + 1, min(i + max_len, len(close) - 1) + 1):
             back = close[j] / close[j - 1] if close[j - 1] else 1.0
-            if 0.8 <= r * back <= 1.25:          # 元の水準に戻った
+            if 0.97 <= r * back <= 1.03:          # 元の水準に戻った
                 rows = df.index[i:j]
                 for col in ("Open", "High", "Low", "Close"):
                     if col in df.columns:

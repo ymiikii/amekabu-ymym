@@ -49,6 +49,9 @@ def screen(universe: pd.DataFrame, prices: dict[str, pd.DataFrame], bench: pd.Se
     base_days = cfg.get("report", {}).get("rs_base_days", 252)
 
     # 当日データがある銘柄だけでRSスコアを計算し、ユニバース内で順位付け
+    from collections import Counter
+    last = Counter(str(prices[c].index[-1].date()) if c in prices else "未取得" for c in universe["code"])
+    log.info("最終データ日の内訳: %s", dict(last.most_common(6)))
     scores = {}
     for code in universe["code"]:
         df = prices.get(code)
